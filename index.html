@@ -8,7 +8,7 @@
   :root {
     --bg: #0f1218; --panel: #171b24; --panel2: #1d222d; --line: #262c39;
     --text: #e8ebf2; --muted: #8b93a7; --accent: #8aa4ff;
-    --np: #6fcf97; --un: #f2c94c; --aol: #6ea8fe;
+    --np: #6fcf97; --un: #f2c94c; --gat: #ef6f61;
     --hour: 56px;
   }
   * { box-sizing: border-box; }
@@ -114,14 +114,14 @@
 // ---------- config ----------
 const CONFIG = {
   serverTZ: 'UTC',              // what "ST" means (matches the in-game clock); change if the realm uses another zone
-  dayStartHour: 12,             // a schedule "day" runs 12:00 -> 12:00 next day
+  dayStartHour: 6,              // a schedule "day" runs 06:00 -> 06:00 next day, so after-midnight raids stay with the evening before
   discordInvite: 'https://discord.gg/UU2zpu7DX2',
   dataUrl: 'https://script.google.com/macros/s/AKfycbzmKqbRtxAlYbyTDp0AuvTNa8xuIzOBzkiM5Q4qdtC79mzDjlCfjHsMjpZjhZF9b8sE/exec'
 };
 const HOSTS = {
   nonprofit: { name: 'The Non Profit', color: 'var(--np)', vibe: 'Chill, more social.', discord: 'https://discord.gg/UU2zpu7DX2' },
   unsullied: { name: 'Unsullied', color: 'var(--un)', vibe: 'Quick, concise, reliable. Super experienced, runs lots of pugs. No BS.', discord: 'https://discord.gg/7yaNrEJ6XW' },
-  aol:       { name: 'Alliance of Lordaeron', color: 'var(--aol)', vibe: 'Laid back and chill, similar vibe to The Non Profit.', discord: 'https://discord.gg/f9QUewYFES' }
+  gathering: { name: 'The Gathering', color: 'var(--gat)', vibe: 'Laid back and chill, similar vibe to The Non Profit.', discord: 'https://discord.gg/htu7wQx9wg' }
 };
 const DAYS = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
 
@@ -166,8 +166,8 @@ function sampleEvents() {
       ev(w, 0, 18, 30, 30, 'unsullied', 'Unsullied Ony Team 2', 22, 40),
       ev(w, 3, 17, 0, 90, 'unsullied', 'Unsullied MC Team 3 (freshest SR)', 12, 40),
       ev(w, 5, 17, 0, 120, 'nonprofit', 'The Non Profit MC', 29, 40),
-      ev(w, 5, 20, 30, 120, 'aol', 'Alliance of Lordaeron MC', 31, 40),
-      ev(w, 5, 22, 30, 60, 'aol', 'Alliance of Lordaeron Ony', 18, 40),
+      ev(w, 5, 20, 30, 120, 'gathering', 'The Gathering MC', 31, 40),
+      ev(w, 5, 22, 30, 60, 'gathering', 'The Gathering Ony', 18, 40),
       ev(w, 6, 17, 0, 90, 'unsullied', 'Unsullied MC Team 1', 40, 40),
       ev(w, 6, 18, 30, 30, 'unsullied', 'Unsullied Ony Team 1', 35, 40)
     );
@@ -176,7 +176,10 @@ function sampleEvents() {
 }
 
 // ---------- state & render ----------
-const state = { week: 0, tz: 'st', events: [], hidden: new Set() };
+// Default to the viewer's own time zone (from their device); remember a manual switch to server time.
+function savedTz() { try { return localStorage.getItem('tz'); } catch (e) { return null; } }
+function saveTz(v) { try { localStorage.setItem('tz', v); } catch (e) {} }
+const state = { week: 0, tz: savedTz() === 'st' ? 'st' : 'local', events: [], hidden: new Set() };
 const $ = id => document.getElementById(id);
 
 function viewTZ() { return state.tz === 'st' ? CONFIG.serverTZ : Intl.DateTimeFormat().resolvedOptions().timeZone; }
@@ -218,7 +221,7 @@ function render() {
   const seen = new Set();
   shown.forEach(e => { const d = gamingDay(e.s, tz);
     for (let h = Math.floor(offset(e.s, d)); h < Math.ceil(offset(e.e, d)); h++) seen.add(h); });
-  if (!seen.size) for (let h = 5; h < 12; h++) seen.add(h);
+  if (!seen.size) for (let h = 17 - CONFIG.dayStartHour; h < 24 - CONFIG.dayStartHour; h++) seen.add(h);   // empty week: show 17:00-00:00
   const hrs = [...seen].sort((a, b) => a - b);
   const filled = [];                                    // a single empty hour between events isn't collapsed
   hrs.forEach((h, i) => { if (i && h - hrs[i - 1] === 2) filled.push(h - 1); filled.push(h); });
@@ -278,10 +281,12 @@ function evHTML(e, tz, topHours, H) {
 document.querySelectorAll('#weekSeg .btn').forEach(b => b.onclick = () => {
   state.week = +b.dataset.w; document.querySelectorAll('#weekSeg .btn').forEach(x => x.classList.toggle('on', x === b)); render();
 });
+const syncTzButtons = () => document.querySelectorAll('#tzSeg .btn').forEach(x => x.classList.toggle('on', x.dataset.tz === state.tz));
 document.querySelectorAll('#tzSeg .btn').forEach(b => b.onclick = () => {
-  state.tz = b.dataset.tz; document.querySelectorAll('#tzSeg .btn').forEach(x => x.classList.toggle('on', x === b)); render();
+  state.tz = b.dataset.tz; saveTz(state.tz); syncTzButtons(); render();
 });
-$('sub').textContent = 'The Non Profit · Unsullied · Alliance of Lordaeron';
+syncTzButtons();
+$('sub').textContent = 'The Non Profit · Unsullied · The Gathering';
 
 fetch(CONFIG.dataUrl, { cache: 'no-store' })
   .then(r => { if (!r.ok) throw 0; return r.json(); })
